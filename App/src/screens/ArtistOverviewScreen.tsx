@@ -29,10 +29,13 @@ const ArtistOverviewScreen = (): JSX.Element => {
 
     useEffect(() => {
       if (!artist.getImageName()) {
-        setBackground({ backgroundColor: ColorUtils.getColorFor(artist.getId()), color: '#2f3542' })
+        setBackground({
+          backgroundColor: ColorUtils.getColorFor(artist.getId()),
+          backgroundImage: ColorUtils.IMAGE_GRADIENT
+        })
       } else {
         const token = JWT.get().substring(7)
-        setBackground({ backgroundImage: `linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1)), url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})` })
+        setBackground({ backgroundImage: `${ColorUtils.IMAGE_GRADIENT}, url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})` })
       }
       }, [])
 

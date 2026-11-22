@@ -15,6 +15,7 @@ import { setPlaylistManager } from '@actions/App'
 import Button from '@components/Button'
 
 import KeyboardManager from '@utils/KeyboardManager'
+import ColorUtils from '@utils/ColorUtils'
 import { _ } from '@utils/TranslationUtils'
 
 
@@ -27,18 +28,26 @@ const PlaylistCard = ({ playlist, playlistManager, serverAddress }: { playlist: 
   }
 
   const id = KeyboardManager.getId(playlist)
+  const hasImage = Boolean(playlist.getImageName())
 
   useEffect(() => {
-    const token = JWT.get().substring(7)
-    const img = `linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1)), url("${serverAddress}/api/playlist/${playlist.getId()}/image/${playlist.getImageName()}?jwt=${token}")`
-    const element = document.getElementById(id)
-    if (element) {
-      element.style.backgroundImage = img
+    if (hasImage) {
+      const token = JWT.get().substring(7)
+      const img = `${ColorUtils.IMAGE_GRADIENT}, url("${serverAddress}/api/playlist/${playlist.getId()}/image/${playlist.getImageName()}?jwt=${token}")`
+      const element = document.getElementById(id)
+      if (element) {
+        element.style.backgroundImage = img
+      }
     }
   }, [])
 
+  const fallbackStyle = hasImage ? {} : {
+    backgroundColor: ColorUtils.getColorFor(playlist.getId()),
+    backgroundImage: ColorUtils.IMAGE_GRADIENT
+  }
+
   return (
-    <div id={id} className="playlistCard" >
+    <div id={id} className="playlistCard" style={fallbackStyle} >
       <div className="playlistInfo">
         <h5>{playlist.getName()}</h5>
         <p>{_("playlists.tracks.number", [playlist.getTracks().length]) }</p>

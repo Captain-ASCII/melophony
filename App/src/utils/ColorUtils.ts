@@ -1,5 +1,7 @@
 export default class ColorUtils {
 
+  static IMAGE_GRADIENT = 'linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1))'
+
   static PASTEL_COLORS = [
     '#F7C5D0', // rose poudré
     '#FFD8AE', // pêche

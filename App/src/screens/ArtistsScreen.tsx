@@ -32,11 +32,14 @@ const ArtistsScreen = (): JSX.Element => {
   const artistsComponents = filtered.map(artist => {
     const id = KeyboardManager.getId(artist)
     const hasImage = Boolean(artist.getImageName())
-    const fallbackColor = hasImage ? undefined : ColorUtils.getColorFor(artist.getId())
+    const fallbackStyle = hasImage ? {} : {
+      backgroundColor: ColorUtils.getColorFor(artist.getId()),
+      backgroundImage: ColorUtils.IMAGE_GRADIENT
+    }
     return (
-      <div id={id} className="artistListItem" key={artist.getId()} style={hasImage ? {} : { backgroundColor: fallbackColor }} >
+      <div id={id} className="artistListItem" key={artist.getId()} style={fallbackStyle} >
         <Link id={KeyboardManager.getClickId(artist)} to={`/artist/${artist.getId()}`} className="link" >
-          <h5 className="artistName" style={hasImage ? {} : { color: '#2f3542' }}>{ artist.getName() }</h5>
+          <h5 className="artistName">{ artist.getName() }</h5>
         </Link>
         <div className="artistActions">
           <Link to={`/modify/artist/${artist.getId()}`}><Button className="floating mini" icon="pen" /></Link>
@@ -50,10 +53,8 @@ const ArtistsScreen = (): JSX.Element => {
       if (element) {
         if (artist.getImageName()) {
           const token = JWT.get().substring(7)
-          const img = `linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1)), url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})`
+          const img = `${ColorUtils.IMAGE_GRADIENT}, url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})`
           element.style.backgroundImage = img
-        } else {
-          element.style.backgroundImage = ''
         }
       }
     })
