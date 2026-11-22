@@ -16,6 +16,11 @@ Here are the required dependencies in order to run Melophony in a production env
 * gunicorn
 * libopenjp2-7
 
+.. code-block:: bash
+
+    sudo apt-get install nginx npm python3 python3-venv python3-certbot-nginx gunicorn libopenjp2-7
+
+
 Back-end preparation
 --------------------
 
