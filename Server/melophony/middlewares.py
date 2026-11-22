@@ -35,10 +35,12 @@ class CORSMiddleware:
         response['allow'] = ','.join(CORSMiddleware.ALLOWED_METHODS)
         response['Access-Control-Allow-Headers'] = "Authorization, Content-Type, Accept"
         if settings.DEBUG:
-            # The dev server runs on port 1958 and can be reached either through
-            # the configured hostname or directly on localhost.
-            allowed_origins = {f"http://{HOSTNAME}:1958", "http://localhost:1958", "http://127.0.0.1:1958"}
-            response['Access-Control-Allow-Origin'] = request.headers.get('Origin') if request.headers.get('Origin') in allowed_origins else f"http://{HOSTNAME}:1958"
+            # In development the front-end can be reached from many origins
+            # (localhost, 127.0.0.1, a LAN ip, another port...). Reflect the
+            # requesting origin so preflight checks succeed in every case.
+            origin = request.headers.get('Origin')
+            response['Access-Control-Allow-Origin'] = origin or f"http://{HOSTNAME}:1958"
+            response['Vary'] = 'Origin'
         else:
             response['Access-Control-Allow-Origin'] = f"https://{HOSTNAME}"
         response['Access-Control-Allow-Methods'] = ','.join(CORSMiddleware.ALLOWED_METHODS)
