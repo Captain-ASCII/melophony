@@ -237,8 +237,11 @@ def convert_to_webp(source_path):
 
 def get_image(directory, image_name):
     try:
-        if image_name is None:
-            return response(err_status=Status.BAD_REQUEST, err_message='Invalid path')
+        # An object without image is not an invalid request: the frontend may
+        # probe the endpoint for every artist/playlist. Keep the historical
+        # 204 response so no HTTP error is reported for a missing picture.
+        if not image_name:
+            return response(status=Status.NO_CONTENT, message='Invalid path')
 
         image_path = get_file_path(directory, image_name)
         if os.path.exists(image_path):

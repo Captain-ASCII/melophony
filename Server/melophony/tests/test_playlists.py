@@ -123,7 +123,7 @@ class PlaylistTestCase(TestCase):
 
         # Unable to find image
         patched_exists.return_value = False
-        check_response(self, self.get("/api/playlist/1/image/"), None, Status.BAD_REQUEST, 'Invalid path')
+        check_response(self, self.get("/api/playlist/1/image/"), None, Status.NO_CONTENT, 'Invalid path')
 
         # Success
         self.patch("/api/playlist/1", {'imageName': 'imageName'})

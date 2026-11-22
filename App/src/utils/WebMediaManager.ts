@@ -217,7 +217,12 @@ export default class WebMediaManager implements MediaManager {
 
   notifyState(isPlaying: boolean) {
     if (this.playerStateCallback && this.currentTrack && this.audio) {
-      this.playerStateCallback(isPlaying, this.currentTrack.getTitle(), this.currentTrack.getArtist().getName(), this.audio.currentTime, this.audio.duration)
+      // The Android bridge and Player expect milliseconds, while the HTML
+      // audio element exposes seconds. Normalize here so both platforms use
+      // the same unit.
+      const currentPos = (this.audio.currentTime || 0) * 1000
+      const duration = Number.isFinite(this.audio.duration) ? this.audio.duration * 1000 : 0
+      this.playerStateCallback(isPlaying, this.currentTrack.getTitle(), this.currentTrack.getArtist().getName(), currentPos, duration)
     }
   }
 }

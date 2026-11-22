@@ -117,6 +117,9 @@ class ArtistTestCase(TestCase):
         # Unable to find artist
         check_response(self, self.get("/api/artist/10/image/"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
+        # No image set: this is a normal case, not a bad request
+        check_response(self, self.get("/api/artist/2/image/"), None, Status.NO_CONTENT, 'Invalid path')
+
         # Unable to find image
         patched_exists.return_value = False
         check_response(self, self.get("/api/artist/1/image/"), None, Status.NOT_FOUND, 'Image not found')

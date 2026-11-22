@@ -28,7 +28,7 @@ const ArtistOverviewScreen = (): JSX.Element => {
     const [background, setBackground] = useState({})
 
     useEffect(() => {
-      if (artist.getImageName === null) {
+      if (!artist.getImageName()) {
         setBackground({ backgroundColor: ColorUtils.getRandomColor() })
       } else {
         const token = JWT.get().substring(7)
