@@ -26,6 +26,7 @@ files
 Server/*/static
 Server/melophony/providers/*
 Server/configuration/configuration.json
+Server/data/
 
 # Exceptions
 !App/src/providers/ProviderList.tsx
