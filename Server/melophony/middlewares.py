@@ -7,7 +7,7 @@ from django.shortcuts import redirect
 from melophony.constants import Message
 from melophony.utils import get_configuration
 
-HOSTNAME = get_configuration('hostname', 'melophony.ddns.net')
+HOSTNAME = get_configuration('hostname', 'localhost')
 
 
 class RedirectMiddleware:
@@ -33,8 +33,14 @@ class CORSMiddleware:
     def __call__(self, request):
         response = HttpResponse() if request.method == 'OPTIONS' else self.get_response(request)
         response['allow'] = ','.join(CORSMiddleware.ALLOWED_METHODS)
-        response['Access-Control-Allow-Headers'] = "*"
-        response['Access-Control-Allow-Origin'] = "*" if settings.DEBUG else f"https://{HOSTNAME}"
+        response['Access-Control-Allow-Headers'] = "Authorization, Content-Type, Accept"
+        if settings.DEBUG:
+            # The dev server runs on port 1958 and can be reached either through
+            # the configured hostname or directly on localhost.
+            allowed_origins = {f"http://{HOSTNAME}:1958", "http://localhost:1958", "http://127.0.0.1:1958"}
+            response['Access-Control-Allow-Origin'] = request.headers.get('Origin') if request.headers.get('Origin') in allowed_origins else f"http://{HOSTNAME}:1958"
+        else:
+            response['Access-Control-Allow-Origin'] = f"https://{HOSTNAME}"
         response['Access-Control-Allow-Methods'] = ','.join(CORSMiddleware.ALLOWED_METHODS)
         response['Access-Control-Expose-Headers'] = ','.join(CORSMiddleware.ALLOWED_RESPONSE_HEADERS)
         return response

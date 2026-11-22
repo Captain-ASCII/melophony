@@ -2,10 +2,13 @@
 import json
 import jwt
 import logging
-import traceback
+import re
 
 from datetime import datetime, timedelta
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from rest_framework import viewsets
 from rest_framework.decorators import action
 
@@ -17,6 +20,8 @@ from melophony.serializers import UserSerializer
 
 from melophony.views.utils import response
 
+USERNAME_PATTERN = re.compile(r'^[a-zA-Z0-9_.-]{3,30}$')
+
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
@@ -27,6 +32,24 @@ class UserViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         try:
             body = json.loads(request.body)
+
+            for field in ('username', 'email', 'password', 'first_name', 'last_name'):
+                if field not in body or not body[field]:
+                    return response(status=Status.BAD_REQUEST, err_message=f'Missing required field: {field}')
+
+            if not USERNAME_PATTERN.match(body['username']):
+                return response(status=Status.BAD_REQUEST, err_message='Username must be 3-30 characters (letters, digits, _, ., -)')
+
+            try:
+                validate_email(body['email'])
+            except ValidationError:
+                return response(status=Status.BAD_REQUEST, err_message='Invalid email address')
+
+            try:
+                validate_password(body['password'])
+            except ValidationError as e:
+                return response(status=Status.BAD_REQUEST, err_message='; '.join(e.messages))
+
             if _check_user_exists(body['username']) is not None:
                 return response(status=Status.BAD_REQUEST, err_message='Username already in use')
 
@@ -41,8 +64,8 @@ class UserViewSet(viewsets.ModelViewSet):
                 status=Status.CREATED, message=Message.CREATED,
                 token=jwt.encode(jwt_data, MelophonyConfig.jwt_secret, algorithm="HS256")
             )
-        except Exception as e:
-            traceback.print_exc()
+        except (KeyError, json.JSONDecodeError) as e:
+            logging.exception("Registration error: %s", e)
             return response(status=Status.BAD_REQUEST, err_message='Something bad happened during registration, try again')
 
     def retrieve(self, request, pk):
@@ -61,6 +84,12 @@ class UserViewSet(viewsets.ModelViewSet):
 
         user.save()
         return response(_user_data(user), message="User updated successfully")
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        data = _user_data(instance)
+        self.perform_destroy(instance)
+        return response(data, message='User deleted')
 
     @action(detail=False, methods=["POST"])
     def login(self, request):
@@ -83,11 +112,10 @@ class UserViewSet(viewsets.ModelViewSet):
 
 def _check_user_exists(username):
     try:
-        User.objects.get(username=username) is not None
+        User.objects.get(username=username)
+        return username
     except User.DoesNotExist:
         return None
-
-    return username
 
 
 def _generate_new_token(user, token_data=None):

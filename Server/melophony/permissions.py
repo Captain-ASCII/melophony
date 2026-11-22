@@ -11,7 +11,7 @@ class IsOwnerOfInstance(permissions.IsAuthenticated):
 
     def has_object_permission(self, request, view, obj):
         # Write permissions are only allowed to the owner of the object.
-        if type(obj) == File:
+        if isinstance(obj, File):
             tracks = obj.track_set.all()
             for track in tracks:
                 if track.user == request.user:

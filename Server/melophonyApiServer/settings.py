@@ -24,8 +24,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
-HOSTNAME = get_configuration("hostname", "melophony.ddns.net")
+HOSTNAME = get_configuration("hostname", "localhost")
 SECRET_KEY = get_configuration("djangoSecretKey", None)
+if not SECRET_KEY:
+    raise RuntimeError("djangoSecretKey must be set in configuration.json. Run Tools/install.sh to generate one.")
 DEBUG = get_configuration("isInDebugMode", False)
 
 logging.info(f"Debug mode enabled: {DEBUG}")
@@ -34,7 +36,9 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600
 APPEND_SLASH = False
 ALLOWED_HOSTS = [
     'localho.st',
-    '*'
+    'localhost',
+    '127.0.0.1',
+    HOSTNAME,
 ]
 
 

@@ -6,8 +6,10 @@ import requests
 import shutil
 import uuid
 
+from ipaddress import ip_address
 from pathlib import Path
 from PIL import Image
+from urllib.parse import urlparse
 
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
@@ -17,6 +19,10 @@ from melophony.track_providers import get_provider
 
 FILES_DIR = os.path.join(os.path.dirname(melophony.__file__), "files")
 TRACKS_DIR = 'tracks'
+
+IMAGE_DOWNLOAD_TIMEOUT = 10
+IMAGE_MAX_SIZE = 10 * 1024 * 1024  # 10 MB
+ALLOWED_IMAGE_CONTENT_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
 
 
 # Response formatting
@@ -84,7 +90,7 @@ def add_file_with_provider(provider, file_id, parameters, data):
 def get(o_type, object_id, user):
     try:
         return o_type.objects.get(pk=object_id, user=user)
-    except Exception:
+    except o_type.DoesNotExist:
         return None
 
 
@@ -108,14 +114,43 @@ def set_many_to_many(main_object_list, related_o_type, related_objects, user):
 # File management
 
 
+def _validate_path_within_files_dir(path):
+    """Ensure that a resolved path is within FILES_DIR to prevent path traversal."""
+    resolved = os.path.realpath(path)
+    base = os.path.realpath(FILES_DIR)
+    if not resolved.startswith(base + os.sep) and resolved != base:
+        raise ValueError(f"Path traversal detected: {path}")
+    return resolved
+
+
 def get_file_path(directory, name, extension=None):
     suffix = '.' + extension if extension is not None else ''
-    return os.path.join(FILES_DIR, directory, name + suffix)
+    path = os.path.join(FILES_DIR, directory, name + suffix)
+    _validate_path_within_files_dir(path)
+    return path
 
 
 def delete_associated_image(instance):
-    if instance.imageName is not None and os.path.isfile(instance.imageName):
-        os.remove(instance.imageName)
+    if instance.imageName is not None:
+        try:
+            image_path = get_file_path(
+                _get_image_directory_for_instance(instance),
+                instance.imageName
+            )
+            if os.path.isfile(image_path):
+                os.remove(image_path)
+        except ValueError:
+            logging.error("Invalid image path for instance %s, skipping deletion", instance)
+
+
+def _get_image_directory_for_instance(instance):
+    """Determine the image directory based on the instance type."""
+    from melophony.models import Artist, Playlist
+    if isinstance(instance, Artist):
+        return 'artist_images'
+    elif isinstance(instance, Playlist):
+        return 'playlist_images'
+    return 'images'
 
 
 def replace_image(instance, directory, modifications):
@@ -130,25 +165,59 @@ def replace_image(instance, directory, modifications):
     return modifications
 
 
+def _is_private_ip(hostname):
+    """Check if the hostname resolves to a private/reserved IP (SSRF protection)."""
+    try:
+        import socket
+        addr = socket.gethostbyname(hostname)
+        ip = ip_address(addr)
+        return ip.is_private or ip.is_reserved or ip.is_loopback
+    except (socket.gaierror, ValueError):
+        return True
+
+
 def download_image(directory, image_url):
     if image_url is None or not image_url.startswith('http'):
         logging.error('URL is not usable for download, skipping...')
         return None
 
+    parsed = urlparse(image_url)
+    if not parsed.hostname or _is_private_ip(parsed.hostname):
+        logging.error('Image URL points to a private/reserved address, skipping...')
+        return None
+
     image_name = str(uuid.uuid4())
     image_path = get_file_path(directory, image_name)
+    os.makedirs(os.path.dirname(image_path), exist_ok=True)
 
-    r = requests.get(image_url, headers={'User-Agent': 'request'}, stream=True)
+    try:
+        r = requests.get(image_url, headers={'User-Agent': 'request'}, stream=True, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+    except requests.RequestException as e:
+        logging.error('Failed to download image: %s', e)
+        return None
 
     if r.status_code != 200:
-        logging.info('Image Couldn\'t be retrieved')
+        logging.info('Image couldn\'t be retrieved (status %d)', r.status_code)
+        return None
+
+    content_type = r.headers.get('Content-Type', '')
+    if not any(content_type.startswith(ct) for ct in ALLOWED_IMAGE_CONTENT_TYPES):
+        logging.error('Downloaded content is not a recognized image type: %s', content_type)
         return None
 
     r.raw.decode_content = True
 
+    total_size = 0
     with open(image_path, 'wb') as f:
-        shutil.copyfileobj(r.raw, f)
-        logging.info('Image successfully Downloaded: %s', image_path)
+        for chunk in r.iter_content(chunk_size=8192):
+            total_size += len(chunk)
+            if total_size > IMAGE_MAX_SIZE:
+                logging.error('Image too large (> %d bytes), aborting download', IMAGE_MAX_SIZE)
+                f.close()
+                os.remove(image_path)
+                return None
+            f.write(chunk)
+        logging.info('Image successfully downloaded: %s', image_path)
 
     logging.info('Convert to WEBP')
     return convert_to_webp(image_path)
@@ -161,15 +230,15 @@ def convert_to_webp(source_path):
         image.save(source_path, format="webp")
         logging.info('Image successfully converted to WebP: %s', source.stem)
         return source.stem
-    except Exception as e:
-        print("Unable to convert image: " + str(source) + ' ' + str(e))
-        return source
+    except (IOError, OSError) as e:
+        logging.error("Unable to convert image %s: %s", source, e)
+        return source.stem
 
 
 def get_image(directory, image_name):
     try:
         if image_name is None:
-            return response(err_status=Status.NO_CONTENT, err_message='Invalid path')
+            return response(err_status=Status.BAD_REQUEST, err_message='Invalid path')
 
         image_path = get_file_path(directory, image_name)
         if os.path.exists(image_path):
@@ -179,5 +248,5 @@ def get_image(directory, image_name):
                 return ok_response
         return response(err_status=Status.NOT_FOUND, err_message="Image not found")
     except IOError:
-        logging.error("Error while opening image: " + image_name)
+        logging.error("Error while opening image: %s", image_name)
         return response(err_status=Status.ERROR, err_message=Message.ERROR)

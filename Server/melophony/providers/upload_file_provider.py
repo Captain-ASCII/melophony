@@ -48,5 +48,7 @@ class TrackProvider(TrackProviderInterface):
             logging.error('Unable to get file type, considering incorrect')
             return False
 
-        logging.info(f'File: (extension: {kind.extension}, MIME type: {kind.mime}')
+        logging.info(f'File: (extension: {kind.extension}, MIME type: {kind.mime})')
+        # Accept any audio MIME type (the project deliberately supports more
+        # than mp4/m4a), while still rejecting videos and unknown files.
         return kind.mime.startswith('audio/')

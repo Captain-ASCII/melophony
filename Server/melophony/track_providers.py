@@ -17,11 +17,17 @@ def add_installed_providers():
             add_installed_provider(os.path.join(providers_dir, provider_file))
 
 def add_installed_provider(file_path):
-    module_name = f"melophony.providers.{os.path.splitext(os.path.basename(file_path))[0]}"
+    import importlib
+    base_name = os.path.splitext(os.path.basename(file_path))[0]
+    module_name = f"melophony.providers.{base_name}"
     spec = importlib.util.spec_from_file_location(module_name, file_path)
     provider_module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = provider_module
     spec.loader.exec_module(provider_module)
+    # Bind the submodule onto the parent package so dotted imports
+    # (e.g. mock.patch('melophony.providers.upload_file_provider.X')) resolve.
+    parent = importlib.import_module('melophony.providers')
+    setattr(parent, base_name, provider_module)
     provider = provider_module.TrackProvider()
     key = provider.get_provider_key()
     if key is not None:

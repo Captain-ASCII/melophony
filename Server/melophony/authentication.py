@@ -1,6 +1,6 @@
 
 import jwt
-import traceback
+import logging
 
 from django.conf import settings
 from django.contrib.auth.models import User, AnonymousUser
@@ -39,8 +39,8 @@ class JWTSimpleAuthentication(authentication.BaseAuthentication):
                     request.token_data = user_jwt
                     user = User.objects.get(id=user_jwt['user']['id'])
                     return (user, None)
-            except Exception as e:
-                traceback.print_exc()
+            except (jwt.ExpiredSignatureError, jwt.InvalidTokenError, User.DoesNotExist, KeyError) as e:
+                logging.debug("JWT authentication failed: %s", e)
         elif self.__is_in_allowed_paths(request.path):
             return (AnonymousUser(), None)
 

@@ -1,4 +1,5 @@
 
+import logging
 import os
 import json
 
@@ -13,5 +14,6 @@ def get_configuration(key, default=None):
     try:
         configuration = get_server_configuration()
         return configuration.get(key, default)
-    except:
+    except (FileNotFoundError, json.JSONDecodeError, IOError) as e:
+        logging.warning("Unable to read configuration for key '%s': %s", key, e)
         return default

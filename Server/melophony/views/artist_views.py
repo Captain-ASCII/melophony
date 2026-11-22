@@ -31,6 +31,12 @@ class ArtistViewSet(viewsets.ModelViewSet):
         update_fct = lambda artist, modifications: perform_update(self, 'Artist updated successfully', artist, modifications)
         return update_artist(self.get_object(), request.data, request.user, update_fct)
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        data = self.get_serializer(instance).data
+        self.perform_destroy(instance)
+        return response(data, message='Artist deleted')
+
     @swagger_auto_schema(operation_id='artist_image', responses={"200": openapi.Schema(type=openapi.TYPE_FILE)})
     @action(detail=True, methods=["GET"], url_path=r'image/(?P<imageName>[a-zA-Z0-9-]*)', content_negotiation_class=ImageNegotiation)
     def image(self, request, pk, imageName):

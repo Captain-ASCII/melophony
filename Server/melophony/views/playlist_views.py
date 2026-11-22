@@ -34,6 +34,12 @@ class PlaylistViewSet(viewsets.ModelViewSet):
         update_fct = lambda playlist, modifications: perform_update(self, 'Playlist updated successfully', playlist, modifications)
         return update_playlist(self.get_object(), request.data, request.user, update_fct)
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        data = self.get_serializer(instance).data
+        self.perform_destroy(instance)
+        return response(data, message='Playlist deleted')
+
     @swagger_auto_schema(operation_id='playlist_image', responses={"200": openapi.Schema(type=openapi.TYPE_FILE)})
     @action(detail=True, methods=["GET"], url_path=r'image/(?P<imageName>[a-zA-Z0-9-]*)', content_negotiation_class=ImageNegotiation)
     def image(self, request, pk, imageName):
@@ -50,16 +56,15 @@ def create_playlist(creation_request, user, _, get_data):
     if 'tracks' not in creation_request:
         return response(err_status=Status.BAD_REQUEST, err_message='Missing tracks field')
 
+    if not creation_request.get('name'):
+        return response(err_status=Status.BAD_REQUEST, err_message='Unable to create playlist, missing name field')
+
     tracks = creation_request['tracks']
     del creation_request['tracks']
 
     try:
         with transaction.atomic():
-            try:
-                playlist = Playlist.objects.create(**creation_request, user=user)
-            except:
-                raise Exception('Unable to create playlist, missing name field')
-
+            playlist = Playlist.objects.create(**creation_request, user=user)
             set_playlist_tracks(playlist, tracks, user)
     except Exception as e:
         logging.error(e)
