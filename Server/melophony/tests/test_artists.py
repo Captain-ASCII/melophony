@@ -21,6 +21,12 @@ class ArtistTestCase(TestCase):
 
     def setUp(self):
         logging.debug('Run test: ' + str(self._testMethodName))
+        # download_image rejects non-http URLs, so we patch it to keep the legacy
+        # setUp data ('test_url') working without making real HTTP calls.
+        download_patcher = patch('melophony.views.artist_views.download_image', return_value=IMAGE_NAME)
+        download_patcher.start()
+        self.addCleanup(download_patcher.stop)
+
         self.post, self.get, self.patch, self.delete = get_rest_methods(self.client)
         self.post("/api/artist", {'name': ARTIST_NAME, 'imageUrl': IMAGE_URL, 'imageName': IMAGE_NAME})
         self.post("/api/artist", {'name': 'test_artist_2'})
@@ -44,14 +50,18 @@ class ArtistTestCase(TestCase):
 
     def test_get_artist(self):
         # Unknown artist
-        check_response(self, self.get("/api/artist/10"), None, Status.NOT_FOUND, Message.NOT_FOUND)
+        check_response(self, self.get("/api/artist/10"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
         # Success
         check_response(self, self.get("/api/artist/1"), {'id': 1, 'name': ARTIST_NAME, 'imageUrl': IMAGE_URL, 'imageName': IMAGE_NAME, 'user': 1})
 
+    @patch('melophony.views.utils.download_image')
     @patch('melophony.views.artist_views.download_image')
-    def test_update_artist(self, patched_download_image):
-        patched_download_image.return_value = 'correct_image_path'
+    def test_update_artist(self, patched_a_download, patched_u_download):
+        # partial_update goes through replace_image (in views.utils),
+        # which references views.utils.download_image directly.
+        patched_a_download.return_value = 'correct_image_path'
+        patched_u_download.return_value = 'correct_image_path'
         # Update name
         self._check_artist(
             self.patch("/api/artist/1", {'name': 'new_artist_name'}),
@@ -75,7 +85,7 @@ class ArtistTestCase(TestCase):
         self.assertEqual(Artist.objects.filter(pk=1).count(), 1)
 
         # Can't delete artist that does not exist
-        check_response(self, self.delete("/api/artist/10"), None, Status.NOT_FOUND, Message.NOT_FOUND)
+        check_response(self, self.delete("/api/artist/10"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
         self.assertEqual(Artist.objects.filter(pk=1).count(), 1)
 
         check_response(
@@ -97,19 +107,19 @@ class ArtistTestCase(TestCase):
         self.assertEqual(len(json_data), 1)
         self.assertEqual(json_data[0]['name'], 'test_artist_2')
 
-    @patch('builtins.open', new_callable=mock_open, read_data='test_data')
-    @patch('os.path.exists')
+    @patch('melophony.views.utils.open', new_callable=mock_open, read_data='test_data', create=True)
+    @patch('melophony.views.utils.os.path.exists')
     def test_get_artist_image(self, patched_exists, _):
         patched_exists.return_value = True
-        response = self.get("/api/artist/1/image")
+        response = self.get("/api/artist/1/image/")
         self.assertEqual(response.content, b'test_data')
 
         # Unable to find artist
-        check_response(self, self.get("/api/artist/10/image"), None, Status.NOT_FOUND, 'Artist not found')
+        check_response(self, self.get("/api/artist/10/image/"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
         # Unable to find image
         patched_exists.return_value = False
-        check_response(self, self.get("/api/artist/1/image"), None, Status.BAD_REQUEST, 'Error opening image')
+        check_response(self, self.get("/api/artist/1/image/"), None, Status.NOT_FOUND, 'Image not found')
 
     def _check_artist(self, response, artist_id, name, image_url=None, image_name=None, user_id=1, status=Status.SUCCESS, message=Message.SUCCESS):
         self._check_db(artist_id, name, image_url, image_name, user_id)

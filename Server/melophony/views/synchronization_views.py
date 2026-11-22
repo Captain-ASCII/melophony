@@ -89,7 +89,7 @@ class SynchronizationView(APIView):
                 if result:
                     nb_updates = nb_updates + 1
             except Exception as e:
-                logging.error(f'Unable to synchronize {modification}: ', e)
+                logging.error('Unable to synchronize %s: %s', modification, e)
 
         return response({'nbUpdates': nb_updates})
 
@@ -146,8 +146,6 @@ class SynchronizationView(APIView):
             return False
 
         for modification in data:
-            logging.error(modification[MODIFICATION_DATETIME])
-
             if not isinstance(modification, dict):
                 logging.error('Modification is not a valid object')
                 return False

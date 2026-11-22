@@ -1,7 +1,8 @@
 
 from rest_framework import serializers
 
-from melophony.models import Artist, File, Playlist, Track, User
+from django.contrib.auth.models import User
+from melophony.models import Artist, File, Playlist, Track
 
 
 class UserSerializer(serializers.ModelSerializer):

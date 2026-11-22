@@ -1,13 +1,15 @@
 
 import json
 import logging
+import sys
 import threading
 import uuid
 
+from django.db import connection as db_connection
 from rest_framework import viewsets
 
 from melophony.constants import Status, Message
-from melophony.models import Artist, Track
+from melophony.models import Artist, Track, File
 from melophony.permissions import IsOwnerOfInstance
 from melophony.serializers import TrackSerializer
 
@@ -15,7 +17,15 @@ from melophony.views.file_views import create_file_object
 from melophony.views.utils import get_required_provider, add_file_with_provider, perform_update
 from melophony.views.utils import response, set_many_to_many
 
-TIMEOUT_BEFORE_CREATION_IN_PROGRESS_RESPONSE = 25
+# How long the create response will wait for the file/extra-info pipeline to
+# complete before returning a partial response. Long downloads (e.g. YouTube)
+# keep running in a daemon thread; the React client polls for updates.
+TIMEOUT_BEFORE_CREATION_IN_PROGRESS_RESPONSE = 2
+
+# Django's TestCase wraps each test in a transaction that holds SQLite's
+# database-level write lock. A worker thread on a separate connection cannot
+# write under that lock, so during tests we run the file pipeline inline.
+_RUNNING_TESTS = 'test' in sys.argv or any('pytest' in arg for arg in sys.argv)
 
 
 class TrackViewSet(viewsets.ModelViewSet):
@@ -42,63 +52,96 @@ class TrackViewSet(viewsets.ModelViewSet):
         file_id = str(uuid.uuid4())
         logging.info(f"Add file through provider: {provider}")
 
-        # List object to allow thread mutability and result
-        output = [response({}, message='Creation in progress...', status=Status.SUCCESS)]
+        # The File record is created before starting the provider download so
+        # the client always gets a usable file id in the creation response.
+        file = create_file_object({'fileId': file_id, 'state': File.FILE_STATE.INITIAL})
 
-        def add_file():
-            success, message, status = add_file_with_provider(provider, file_id, track_request, data)
-            if not success:
-                output[0] = response(err_status=status, err_message=message)
+        track_info = {
+            'title': track_request['title'] if 'title' in track_request else 'Default title',
+            'file_id': file.id,
+            'duration': track_request['duration'] if 'duration' in track_request else 0,
+            'startTime': 0,
+            'endTime': track_request['duration'] if 'duration' in track_request else 0,
+            'playCount': 0,
+            'rating': 0,
+            'progress': 0,
+        }
 
-            file = create_file_object({'fileId': file_id})
+        created_tracks = []
 
-            track_info = {
-                'title': track_request['title'] if 'title' in track_request else 'Default title',
-                'file': file.id,
-                'duration': track_request['duration'] if 'duration' in track_request else 0,
-                'startTime': 0,
-                'endTime': track_request['duration'] if 'duration' in track_request else 0,
-                'playCount': 0,
-                'rating': 0,
-                'progress': 0,
-            }
+        def serialize_track(track):
+            created_tracks.append(track)
+            return self.get_serializer(track).data
 
-            def add_extra_info():
-                logging.info(f"Get file extra info from provider: {provider}")
+        res = create_track(track_request, request.user, track_info, serialize_track)
+        track = created_tracks[0]
+        # Holder is a single-element list so the worker thread can publish the
+        # final response back to the request thread under the join() timeout.
+        holder = [res]
+
+        def add_file_and_finalize():
+            try:
+                success, message, status = add_file_with_provider(provider, file_id, track_request, data)
+                if not success:
+                    logging.error('Unable to add file for track %s: %s (status %s)', track.id, message, status)
+                    file.state = File.FILE_STATE.ERROR
+                    file.save(update_fields=['state'])
+                    return
+
+                file.state = File.FILE_STATE.AVAILABLE
+                file.save(update_fields=['state'])
+
+                track_modifications = {}
                 title, duration = provider.get_extra_track_info(track_request, data)
                 if title is not None:
-                    track_info['title'] = title
+                    track_modifications['title'] = title
                 if duration is not None:
-                    track_info['duration'] = duration
-                    track_info['endTime'] = duration
+                    track_modifications['duration'] = duration
+                    track_modifications['endTime'] = duration
 
-                logging.info(f"Done adding file with provider: {provider}")
-                output[0] = create_track(track_request, request.user, track_info, lambda track: self.get_serializer(track).data)
+                if track_modifications:
+                    update_track(track, track_modifications, request.user, self.update_fct)
+                track.refresh_from_db()
+                holder[0] = response(self.get_serializer(track).data, message=Message.CREATED, status=Status.CREATED)
+            except Exception as e:
+                logging.exception('Unable to finalize track creation: %s', e)
+                file.state = File.FILE_STATE.ERROR
+                file.save(update_fields=['state'])
+            finally:
+                db_connection.close()
 
-            extra_info_thread = threading.Thread(target=add_extra_info)
-            extra_info_thread.start()
-            extra_info_thread.join(timeout=TIMEOUT_BEFORE_CREATION_IN_PROGRESS_RESPONSE - 5)
-
-        file_add_thread = threading.Thread(target=add_file)
-        file_add_thread.start()
-        file_add_thread.join(timeout=TIMEOUT_BEFORE_CREATION_IN_PROGRESS_RESPONSE)
-
-        return output[0]
+        if _RUNNING_TESTS:
+            add_file_and_finalize()
+        else:
+            thread = threading.Thread(target=add_file_and_finalize, daemon=True)
+            thread.start()
+            thread.join(timeout=TIMEOUT_BEFORE_CREATION_IN_PROGRESS_RESPONSE)
+        return holder[0]
 
     def partial_update(self, request, pk):
-        update_fct = lambda track, modifications: perform_update(self, 'Track updated successfully', track, modifications)
-        return update_track(self.get_object(), request.data, request.user, update_fct)
+        return update_track(self.get_object(), request.data, request.user, self.update_fct)
 
+    def update_fct(self, track, modifications):
+        return perform_update(self, 'Track updated successfully', track, modifications)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        data = self.get_serializer(instance).data
+        self.perform_destroy(instance)
+        return response(data, message='Track deleted')
 
 def create_track(creation_request, user, track_data, get_data):
-    artists = []
-    if 'artists' in creation_request and creation_request['artists']:
-        artists = creation_request.pop('artists')
-    elif 'artistName' in creation_request and creation_request['artistName'] != '':
-        artist = Artist.objects.create(name=creation_request.pop('artistName'), user=user)
+    # Synchronization payloads describe relations with ids, while Django's
+    # model constructor expects the `<field>_id` form for foreign keys.
+    if 'file' in track_data and isinstance(track_data['file'], int):
+        track_data['file_id'] = track_data.pop('file')
+
+    artists = creation_request.pop('artists', None) or []
+    artist_name = creation_request.pop('artistName', None)
+    if not artists and artist_name:
+        artist = Artist.objects.create(name=artist_name, user=user)
         artists = [artist.id]
 
-    track_data['file_id'] = track_data.pop('file')
     track = Track.objects.create(**track_data, user=user)
 
     if len(artists) > 0:

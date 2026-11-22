@@ -58,7 +58,7 @@ class PlaylistTestCase(TestCase):
 
     def test_get_playlist(self):
         # Unknown playlist
-        check_response(self, self.get("/api/playlist/10"), None, Status.NOT_FOUND, Message.NOT_FOUND)
+        check_response(self, self.get("/api/playlist/10"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
         # Success
         check_response(self, self.get("/api/playlist/1"), self._data_expected_for_first_playlist(), strict_check=False),
@@ -76,7 +76,7 @@ class PlaylistTestCase(TestCase):
         # Incorrect tracks list
         check_response(self, self.patch("/api/playlist/1", {'tracks': [2, -2]}, 1), None, Status.BAD_REQUEST, 'Track with id [-2] does not exist')
         # Check nothing has changed (artists must not change even if first id is valid)
-        assert_dict_contains(self, get(Playlist, 1, formatted=True, foreign_keys=['tracks', 'artists', 'file']), self._data_expected_for_first_playlist())
+        assert_dict_contains(self, get(Playlist, 1, formatted=True), self._data_expected_for_first_playlist())
 
         # Success
         check_response(
@@ -115,20 +115,20 @@ class PlaylistTestCase(TestCase):
             get_expected_track(self, 2, 2, filename_id='fileId_2', artists=[get_expected_artist(self, 2, 'test_artist_2')])
         ]))
 
-    @patch('builtins.open', new_callable=mock_open, read_data='test_data')
-    @patch('os.path.exists')
+    @patch('melophony.views.utils.open', new_callable=mock_open, read_data='test_data', create=True)
+    @patch('melophony.views.utils.os.path.exists')
     def test_get_playlist_image(self, patched_exists, _):
         # Unable to find playlist
-        check_response(self, self.get("/api/playlist/10/image"), None, Status.NOT_FOUND, 'Playlist not found')
+        check_response(self, self.get("/api/playlist/10/image/"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
         # Unable to find image
         patched_exists.return_value = False
-        check_response(self, self.get("/api/playlist/1/image"), None, Status.BAD_REQUEST, 'Invalid path')
+        check_response(self, self.get("/api/playlist/1/image/"), None, Status.BAD_REQUEST, 'Invalid path')
 
         # Success
         self.patch("/api/playlist/1", {'imageName': 'imageName'})
         patched_exists.return_value = True
-        response = self.get("/api/playlist/1/image")
+        response = self.get("/api/playlist/1/image/")
         self.assertEqual(response.content, b'test_data')
 
     def _data_expected_for_first_playlist(self):

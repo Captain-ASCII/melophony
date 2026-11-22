@@ -8,7 +8,7 @@ from mock import patch, mock_open, MagicMock
 from unittest import skip
 
 from melophony.constants import Status, Message
-from melophony.models import File
+from melophony.models import File, Track
 from melophony.track_providers import TrackProviderInterface, register_provider
 from melophony.views.file_views import add_file, create_file_object
 from melophony.views.utils import get_file_path, TRACKS_DIR
@@ -28,7 +28,13 @@ class FileTestCase(TestCase):
         self.request = get_request()
         register_provider(PROVIDER_KEY, TestProvider())
         add_file(self.request, 'fileId', {'providerKey': PROVIDER_KEY, 'some_parameter': 'test'}, None)
-        create_file_object({'fileId': 'fileId'})
+        file_obj = create_file_object({'fileId': 'fileId'})
+        # The File queryset is filtered via the related Track's owner; without a Track,
+        # download endpoints would 404 for the authenticated user.
+        Track.objects.create(
+            title='test', file=file_obj, user=self.request.user,
+            duration=0, startTime=0, endTime=0, playCount=0, rating=0, progress=0,
+        )
 
     def tearDown(self):
         test_file = get_file_path(TRACKS_DIR, 'fileId', 'm4a')
@@ -37,19 +43,19 @@ class FileTestCase(TestCase):
 
     @patch('melophony.views.file_views._get_range')
     @patch('builtins.open', new_callable=mock_open, read_data=TEST_DATA)
-    @patch('os.path.exists')
+    @patch('melophony.views.file_views.os.path.exists')
     def test_play_file(self, patched_exists, _, patched_range):
         patched_exists.return_value = True
         # Full content
         patched_range.return_value = (0, len(TEST_DATA), False, len(TEST_DATA))
-        self._check_file_response(self.get("/api/file/1?fileFormat=raw"), False, 0, len(TEST_DATA), len(TEST_DATA))
+        self._check_file_response(self.get("/api/file/1/download"), False, 0, len(TEST_DATA), len(TEST_DATA))
         # Partial content
         patched_range.return_value = (0, 4, True, len(TEST_DATA))
-        self._check_file_response(self.get("/api/file/1?fileFormat=raw"), True, 0, 4, len(TEST_DATA))
+        self._check_file_response(self.get("/api/file/1/download"), True, 0, 4, len(TEST_DATA))
 
         # No file
         patched_exists.return_value = False
-        check_response(self, self.get("/api/file/2"), None, Status.NOT_FOUND, Message.NOT_FOUND)
+        check_response(self, self.get("/api/file/2"), {'detail': 'Not found.'}, Status.NOT_FOUND, Message.NOT_FOUND)
 
     def _check_file_response(self, response, is_partial, start, end, full_length):
         self.assertEqual(response['Accept-Ranges'], 'bytes')

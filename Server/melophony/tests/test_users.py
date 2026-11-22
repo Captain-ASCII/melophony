@@ -20,11 +20,16 @@ class UserTestCase(TestCase):
 
     def test_create_user(self):
         # Missing parameters
-        check_response(self, self.post("/api/user", {}), None, Status.BAD_REQUEST, 'Something bad happened during registration, try again')
+        check_response(self, self.post("/api/user", {}), None, Status.BAD_REQUEST, 'Missing required field: username')
+
+        # Weak password
+        user_weak = {'username': 'testuser', 'email': 'hello@example.com', 'password': '123', 'first_name': 'first', 'last_name': 'last'}
+        response = self.post("/api/user", user_weak)
+        self.assertEqual(response.status_code, Status.BAD_REQUEST)
 
         # Success
-        user = {'username': 'test', 'email': 'hello@example.com', 'password': 'test', 'first_name': 'first', 'last_name': 'last'}
-        expected_user = {'id': 2, 'username': 'test', 'first_name': 'first', 'last_name': 'last'}
+        user = {'username': 'testuser', 'email': 'hello@example.com', 'password': 'StrongPass123!@#$', 'first_name': 'first', 'last_name': 'last'}
+        expected_user = {'id': 2, 'username': 'testuser', 'first_name': 'first', 'last_name': 'last'}
         check_response(self, self.post("/api/user", user), expected_user, Status.CREATED, Message.CREATED)
 
         # Try to add user with same user name
@@ -68,7 +73,7 @@ class UserTestCase(TestCase):
     def test_delete_user(self):
         # Delete current user
         self.assertEqual(User.objects.all().count(), 1)
-        check_response(self, self.delete("/api/user/1"), self._get_user_data(user_id=None), message='User deleted')
+        check_response(self, self.delete("/api/user/1"), self._get_user_data(user_id=1), message='User deleted')
         self.assertEqual(User.objects.all().count(), 0)
 
     def _check_db_user(self, username, password, email, first_name, last_name):

@@ -48,15 +48,15 @@ def check_response(testcase, response, expected_data=None, status_code=Status.SU
     testcase.assertEqual(response.status_code, status_code)
     json_data = get_json_from_response(response)
     testcase.assertIsNotNone(json_data)
-    testcase.assertEqual(json_data['message'], message)
+    testcase.assertEqual(response.headers['Message'], message)
     if data_check:
         if strict_check:
-            testcase.assertEqual(json_data['data'], expected_data)
+            testcase.assertEqual(json_data, expected_data if expected_data is not None else {})
         else:
             # Only check if expected data is contained in the response (may contain more)
-            assert_dict_contains(testcase, json_data['data'], expected_data)
+            assert_dict_contains(testcase, json_data, expected_data if expected_data is not None else {})
 
-    return json_data['data']
+    return json_data
 
 
 def get_rest_methods(client):
@@ -69,8 +69,8 @@ def get_rest_methods(client):
     )
 
     response = client.post("/api/user/login", {"username": USER_NAME, "password": USER_PASSWORD}, content_type="application/json")
+    token = response.headers['Token']
     json_data = json.loads(response.content)
-    token = json_data["token"]
 
     def get(path, auth=True, **kwargs):
         return client.get(path, content_type="application/json", HTTP_AUTHORIZATION=token if auth else "", **kwargs)
@@ -90,6 +90,7 @@ def get_rest_methods(client):
 def assert_dict_contains(testcase, container, contained):
     if type(container) != dict or type(contained) != dict:
         testcase.assertEqual(container, contained)
+        return
 
     for key, value in contained.items():
         testcase.assertTrue(key in container, f'{key} is not in {container}' )
@@ -154,12 +155,15 @@ def get_expected_artist(testcase, artist_id, artist_name='test_name'):
     }
 
 
-def get_expected_track(testcase, track_id, file_id, title='test_title', filename_id='fileId', artists=[ASSOCIATED_ARTIST], duration=100):
+def get_expected_track(testcase, track_id, file_id, title='test_title', filename_id='fileId', artists=[ASSOCIATED_ARTIST], duration=100, file_state='AVAILABLE'):
+        # The API exposes related objects as ids only (see commit da9027a), so
+        # artists and file are expected as ids even when callers describe them
+        # with full objects for readability.
         return {
             'id': track_id,
             'title': title,
-            'artists': artists,
-            'file': {'id': file_id, 'fileId': filename_id, 'state': 'INITIAL'},
+            'artists': [artist['id'] if isinstance(artist, dict) else artist for artist in artists],
+            'file': file_id,
             'duration': duration,
             'startTime': 0,
             'endTime': duration,
@@ -176,7 +180,7 @@ def get_expected_playlist(testcase, playlist_id, playlist_name='test_name', trac
         'name': playlist_name,
         'imageUrl': None,
         'imageName': None,
-        'tracks': tracks,
+        'tracks': [track['id'] if isinstance(track, dict) else track for track in tracks],
         'user': testcase.request.user.id,
     }
 
