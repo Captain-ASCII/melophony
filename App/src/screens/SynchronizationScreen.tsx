@@ -63,10 +63,12 @@ const SynchronizationScreen = (): JSX.Element => {
                 }
                 return [success, failures]
               }, [0, 0])
-              setSynchronizationList([
-                new SynchroItem(`Success synchronization(s): ${success}/${state.length}`, true, true),
-                new SynchroItem(`Failure synchronization(s): ${failures}/${state.length}`, true, false)
-              ])
+              setContent(
+                <div>
+                  <div><p>Successful synchronization(s): {`${success}/${state.length}`}</p></div>
+                  <div><p>Failed synchronization(s): {`${failures}/${state.length}`}</p></div>
+                </div>
+              )
               getServerData(apiManager)
             } else {
               setSynchronizationList(state.map((item: any) => new SynchroItem(item.name, item.isSynchronized, item.isSuccessfullySynchronized)))
