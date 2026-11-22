@@ -7,6 +7,7 @@ import { selectConfiguration } from '@selectors/Configuration'
 import { selectApiManager } from '@selectors/App'
 
 import KeyboardManager, { AppIds } from '@utils/KeyboardManager'
+import ColorUtils from '@utils/ColorUtils'
 import { getFromSession, bindToSession } from '@utils/SessionUtils'
 import { _ } from '@utils/TranslationUtils'
 
@@ -30,10 +31,12 @@ const ArtistsScreen = (): JSX.Element => {
   const filtered = artists.filter(artist => artist.getName().toUpperCase().indexOf(filter.toUpperCase()) > -1)
   const artistsComponents = filtered.map(artist => {
     const id = KeyboardManager.getId(artist)
+    const hasImage = Boolean(artist.getImageName())
+    const fallbackColor = hasImage ? undefined : ColorUtils.getColorFor(artist.getId())
     return (
-      <div id={id} className="artistListItem" key={artist.getId()} >
+      <div id={id} className="artistListItem" key={artist.getId()} style={hasImage ? {} : { backgroundColor: fallbackColor }} >
         <Link id={KeyboardManager.getClickId(artist)} to={`/artist/${artist.getId()}`} className="link" >
-          <h5 className="artistName">{ artist.getName() }</h5>
+          <h5 className="artistName" style={hasImage ? {} : { color: '#2f3542' }}>{ artist.getName() }</h5>
         </Link>
         <div className="artistActions">
           <Link to={`/modify/artist/${artist.getId()}`}><Button className="floating mini" icon="pen" /></Link>
@@ -43,11 +46,15 @@ const ArtistsScreen = (): JSX.Element => {
   })
   useEffect(() => {
     filtered.forEach(artist => {
-      const token = JWT.get().substring(7)
-      const img = `linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1)), url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})`
       const element = document.getElementById(KeyboardManager.getId(artist))
       if (element) {
-        element.style.backgroundImage = img
+        if (artist.getImageName()) {
+          const token = JWT.get().substring(7)
+          const img = `linear-gradient(rgba(0,0,0,0), rgba(0,0,0,1)), url(${configuration.getServerAddress()}/api/artist/${artist.getId()}/image/${artist.getImageName()}?jwt=${token})`
+          element.style.backgroundImage = img
+        } else {
+          element.style.backgroundImage = ''
+        }
       }
     })
   }, [filtered])

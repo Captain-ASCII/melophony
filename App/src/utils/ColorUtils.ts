@@ -1,15 +1,27 @@
-
 export default class ColorUtils {
 
-  static ALLOWED_COLORS = [
-    '#f44336', '#e91e63',                       // Red
-    '#9c27b0', '#673ab7',                       // Purple
-    '#3f51b5', '#2196f3', '#03a9f4', '#00bcd4', // Blue
-    '#009688', '#4caf50', '#8bc34a', '#cddc39', // Green
-    '#ffeb3b', '#ffc107', '#ff9800', '#ff5722', // Yellow/Orange
+  static PASTEL_COLORS = [
+    '#F7C5D0', // rose poudré
+    '#FFD8AE', // pêche
+    '#FFF0A8', // jaune doux
+    '#C9E8BE', // vert menthe
+    '#A8E4E0', // turquoise
+    '#BBD7F7', // bleu ciel
+    '#D6C4F2', // lavande
+    '#F0C4E6',  // lilas
   ]
 
+  /** Pick a stable pastel color from a seed (artist id, name, ...). */
+  static getColorFor(seed: string | number): string {
+    const value = String(seed)
+    let hash = 0
+    for (let i = 0; i < value.length; i++) {
+      hash = (hash * 31 + value.charCodeAt(i)) >>> 0
+    }
+    return ColorUtils.PASTEL_COLORS[hash % ColorUtils.PASTEL_COLORS.length]
+  }
+
   static getRandomColor(): string {
-    return ColorUtils.ALLOWED_COLORS[Math.floor(Math.random() * ColorUtils.ALLOWED_COLORS.length)]
+    return ColorUtils.PASTEL_COLORS[Math.floor(Math.random() * ColorUtils.PASTEL_COLORS.length)]
   }
 }
