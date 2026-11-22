@@ -124,6 +124,15 @@ class ArtistTestCase(TestCase):
         patched_exists.return_value = False
         check_response(self, self.get("/api/artist/1/image/"), None, Status.NOT_FOUND, 'Image not found')
 
+    @patch('melophony.views.utils.open', new_callable=mock_open, read_data='webp_data', create=True)
+    @patch('melophony.views.utils.os.path.exists')
+    def test_get_artist_image_with_webp_suffix(self, patched_exists, patched_open):
+        # Legacy images are stored on disk as <imageName>.webp
+        patched_exists.side_effect = lambda path: path.endswith('.webp')
+        response = self.get("/api/artist/1/image/")
+        self.assertEqual(response.content, b'webp_data')
+        self.assertTrue(patched_open.call_args[0][0].endswith(f'{IMAGE_NAME}.webp'))
+
     def _check_artist(self, response, artist_id, name, image_url=None, image_name=None, user_id=1, status=Status.SUCCESS, message=Message.SUCCESS):
         self._check_db(artist_id, name, image_url, image_name, user_id)
         check_response(

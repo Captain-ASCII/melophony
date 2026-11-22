@@ -235,6 +235,23 @@ def convert_to_webp(source_path):
         return source.stem
 
 
+def _find_image_path(directory, image_name):
+    """Locate an image, whether its stored name includes the .webp suffix or not.
+
+    Legacy images were saved as ``<uuid>.webp`` while newer downloads keep the
+    extension-less UUID in database. Both layouts must remain readable.
+    """
+    candidates = [image_name]
+    if not image_name.lower().endswith('.webp'):
+        candidates.append(image_name + '.webp')
+
+    for candidate in candidates:
+        image_path = get_file_path(directory, candidate)
+        if os.path.exists(image_path):
+            return image_path
+    return None
+
+
 def get_image(directory, image_name):
     try:
         # An object without image is not an invalid request: the frontend may
@@ -243,13 +260,16 @@ def get_image(directory, image_name):
         if not image_name:
             return response(status=Status.NO_CONTENT, message='Invalid path')
 
-        image_path = get_file_path(directory, image_name)
-        if os.path.exists(image_path):
+        image_path = _find_image_path(directory, image_name)
+        if image_path:
             with open(image_path, 'rb') as f:
                 ok_response = HttpResponse(f.read(), content_type='image/webp')
                 ok_response['Cache-Control'] = 'max-age=31536000'
                 return ok_response
         return response(err_status=Status.NOT_FOUND, err_message="Image not found")
+    except ValueError:
+        logging.error("Invalid image path: %s", image_name)
+        return response(err_status=Status.BAD_REQUEST, err_message='Invalid path')
     except IOError:
         logging.error("Error while opening image: %s", image_name)
         return response(err_status=Status.ERROR, err_message=Message.ERROR)
