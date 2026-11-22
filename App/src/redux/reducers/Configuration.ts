@@ -8,15 +8,40 @@ import Configuration from '@models/Configuration'
 import { EN_TRANSLATION_KEY } from '@utils/TranslationUtils'
 
 const MELOPHONY_CONFIGURATION = 'melophony-configuration'
-const INITIAL_CONFIG = new Configuration('https://melophony.ddns.net', true, true, 'date', 'ASC', 'itemList', EN_TRANSLATION_KEY, false, true, new Map())
+const LOCAL_DEFAULT_APPLIED = 'melophony-local-default-applied'
+const PRODUCTION_SERVER_ADDRESS = 'https://melophony.ddns.net'
+const LOCAL_SERVER_ADDRESS = 'http://localhost:1804'
+
+export function defaultServerAddress(): string {
+  try {
+    const hostname = window.location.hostname
+    if (window.location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+      // webpack-dev-server serves the app over http on the same machine as the
+      // backend: target it by default instead of the production server.
+      return LOCAL_SERVER_ADDRESS
+    }
+  } catch (error) {
+    // No browser context (build/test): keep the production default.
+  }
+  return PRODUCTION_SERVER_ADDRESS
+}
+
+const INITIAL_CONFIG = new Configuration(defaultServerAddress(), true, true, 'date', 'ASC', 'itemList', EN_TRANSLATION_KEY, false, true, new Map())
 
 function inflate(): Configuration {
   const jsonConfiguration = localStorage.getItem(MELOPHONY_CONFIGURATION)
   if (jsonConfiguration) {
     try {
       const c: any = JSON.parse(jsonConfiguration)
+      let serverAddress = c.serverAddress || defaultServerAddress()
+      // Configurations saved before this local default existed still point at
+      // production. Switch them once; an explicit later choice is preserved.
+      if (defaultServerAddress() === LOCAL_SERVER_ADDRESS && serverAddress === PRODUCTION_SERVER_ADDRESS && !localStorage.getItem(LOCAL_DEFAULT_APPLIED)) {
+        serverAddress = LOCAL_SERVER_ADDRESS
+        localStorage.setItem(LOCAL_DEFAULT_APPLIED, 'true')
+      }
       return new Configuration(
-        c.serverAddress || 'https://melophony.ddns.net',
+        serverAddress,
         c.networkEnabled,
         c.shuffleMode,
         c.sortType || 'date',
