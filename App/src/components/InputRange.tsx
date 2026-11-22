@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react'
 import StringUtils from '@utils/StringUtils'
 
 import Track from '@models/Track'
-import MediaManager from '@utils/MediaManager'
+import MediaManager, { EXTRACT_DURATION } from '@utils/MediaManager'
 import { selectMediaManager } from '@selectors/App'
 
 const getPercentage = (range: HTMLInputElement, value: number, track: Track, inverted = false): string => {
@@ -66,7 +66,7 @@ const InputRange = ({ track, multiRange, disabled = false, asReader, onStartSet,
         const value = event.target.value
         mediaManager.playExtract(value)
         setRightValue(getPercentage(trackerRef.current, value, track, true))
-        onEndSet(Math.max(0, parseInt(value) + (MediaManager.EXTRACT_DURATION / 1000)))
+        onEndSet(Math.max(0, parseInt(value) + (EXTRACT_DURATION / 1000)))
       }, [ onEndSet, mediaManager, track ])
     }
 

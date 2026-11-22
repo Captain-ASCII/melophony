@@ -116,7 +116,7 @@ const TrackModificationScreen = (): JSX.Element => {
       const handleDurationSetFromEvent = useCallback(value => handleDurationSet(getInt(value)), [ handleEndSet ])
 
       const prepareTrackForModification = useCallback(_ => {
-        mediaManager.prepareTrack(track,  () => {
+        mediaManager.preloadTrackForModification(track,  () => {
           setPreparedForModification(true)
         })
       }, [mediaManager, setPreparedForModification])

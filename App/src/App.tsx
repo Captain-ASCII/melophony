@@ -36,6 +36,7 @@ import Player from '@components/Player'
 import PlayList from '@components/PlayList'
 import UserDrawer from '@components/UserDrawer'
 import SynchronizationScreen from '@screens/SynchronizationScreen'
+import AndroidUtils from '@utils/AndroidUtils'
 
 
 const VERSION = "1.0.4"
@@ -58,7 +59,7 @@ const App = (): JSX.Element => {
 
   const configuration = selectConfiguration()
   const playlist = selectPlaylistManager()
-  const isAndroidWebApp = MediaUtils.isAndroidWebApp()
+  const isAndroidWebApp = AndroidUtils.isAndroidWebApp()
   const isDebugMode = MediaUtils.isDebugMode()
 
   const [ menuState, setMenu ] = useState(MediaUtils.isMobileScreen() ? 'closed' : 'opened')

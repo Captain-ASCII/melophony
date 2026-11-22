@@ -11,6 +11,7 @@ import { setPlaylistManager, setMediaManager } from '@actions/App'
 
 import InputRange from '@components/InputRange'
 import Button from '@components/Button'
+
 import MediaUtils from '@utils/MediaUtils'
 
 const Player = (): JSX.Element => {
@@ -20,16 +21,25 @@ const Player = (): JSX.Element => {
   const playlist = selectPlaylistManager()
   const currentTrack = playlist.getCurrent()
 
+  const [ title, setTitle ] = useState("")
+  const [ artistName, setArtistName ] = useState("")
   const [ isPlaying, setIsPlaying ] = useState(false)
-  const [ trackTime, setTrackTime ] = useState("-/-")
+  const [ trackTime, setTrackTime ] = useState("-")
+  const [ duration, setDuration ] = useState("-")
 
   const player = useRef<HTMLAudioElement>(null)
 
   useEffect(() => {
-    dispatch(setMediaManager(mediaManager.withAudio(player.current).onPlayPause((isPlaying: boolean, title: string, artist: string) => {
-      setIsPlaying(isPlaying)
-      MediaUtils.notifyAndroidPlayerState(isPlaying, title, artist)
-    })))
+    dispatch(setMediaManager(mediaManager.init(player.current).onPlayerStateChange(
+      (isPlaying: boolean, artistName: string, trackName: string, currentPos: number, duration: number) => {
+        setTitle(trackName)
+        setArtistName(artistName)
+        setIsPlaying(isPlaying)
+        setTrackTime(`${StringUtils.formatTime(Math.trunc(currentPos / 1000))}`)
+        setDuration(`${StringUtils.formatTime(Math.trunc(duration / 1000))}`)
+        MediaUtils.raiseFooterOnMobile()
+      }
+    )))
   }, [ dispatch ])
 
   useEffect(() => {
@@ -40,12 +50,13 @@ const Player = (): JSX.Element => {
   }, [ currentTrack, mediaManager ])
 
   const playPause = useCallback(() => {
+    setIsPlaying(!isPlaying)
     if (currentTrack) {
       mediaManager.playPause()
     } else {
       dispatch(setPlaylistManager(playlist.next()))
     }
-  }, [ dispatch, mediaManager, currentTrack, playlist ])
+  }, [ dispatch, mediaManager, currentTrack, playlist, isPlaying ])
 
   const rewind = useCallback(() => {
     mediaManager.rewind()
@@ -63,13 +74,9 @@ const Player = (): JSX.Element => {
     mediaManager.goForward()
   }, [ dispatch, playlist ])
 
-  const updateTime = useCallback((t) => {
-    setTrackTime(`${StringUtils.formatTime(Math.trunc(player.current.currentTime))}`)
-  }, [])
-
   return (
     <>
-      <audio id="player" ref={player} onTimeUpdate={updateTime} >
+      <audio id="player" ref={player} >
         <p>If you are reading this, it is because your browser does not support the audio element.</p>
       </audio>
       <div id="left" />
@@ -83,12 +90,12 @@ const Player = (): JSX.Element => {
       { currentTrack &&
         (
           <div id="currentTrackInfo">
-            <Link to={`/modify/track/${currentTrack.getId()}`} id="trackTitle" className="currentTrackInfoLink" >{ currentTrack.getTitle() }</Link>
-            <Link to={`/artist/${currentTrack.getArtist().getId()}`} id="trackArtist" className="currentTrackInfoLink" >{ currentTrack.getArtist().getName() }</Link>
+            <Link to={`/modify/track/${currentTrack.getId()}`} id="trackTitle" className="currentTrackInfoLink" >{ title }</Link>
+            <Link to={`/artist/${currentTrack.getArtist().getId()}`} id="trackArtist" className="currentTrackInfoLink" >{ artistName }</Link>
             <p id="trackTime">
               <span id="currentTime">{trackTime}</span>
               <span id="timeSlash">/</span>
-              <span id="duration">{StringUtils.formatTime(player.current.duration)}</span>
+              <span id="duration">{duration}</span>
             </p>
           </div>
         )

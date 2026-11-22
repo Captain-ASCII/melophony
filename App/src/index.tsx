@@ -29,9 +29,11 @@ import { setPlaylistManager, setUser } from '@actions/App'
 import { setTracks } from '@actions/Track'
 import { setPlaylists } from '@actions/Playlist'
 
+import AndroidUtils from '@utils/AndroidUtils'
 import ApiManager from '@utils/ApiManager'
 import KeyboardManager from '@utils/KeyboardManager'
-import MediaManager from '@utils/MediaManager'
+import AndroidMediaManager from '@utils/AndroidMediaManager'
+import MediaManager from '@utils/WebMediaManager'
 import TokenManager from '@utils/TokenManager'
 import { getLanguage } from '@utils/TranslationUtils'
 
@@ -46,15 +48,17 @@ const baseApiManager = new ApiManager(
   })
 )
 
+const webMediaManager = new MediaManager()
+const androidMediaManager = new AndroidMediaManager(webMediaManager)
+
 store.getState().app.apiManager = baseApiManager
 store.getState().app.playlist = new PlaylistManager([], false)
-store.getState().app.mediaManager = new MediaManager()
+store.getState().app.mediaManager = AndroidUtils.isAndroidWebApp() ? androidMediaManager : webMediaManager
 store.getState().app.keyboardManager = new KeyboardManager(configuration.isKeyboardNavEnabled())
 store.getState().app.language = getLanguage(configuration.getLanguage())
 
-export function handleAndroidCommand(action: string) {
-  console.log(`New android command: ${action}`)
-  store.getState().app.mediaManager.handleCommand(action)
+export function onPlayerStateChange(isPlaying: boolean, artistName: string, trackName: string, currentPos: number, duration: number) {
+  androidMediaManager.notifyPlayerStateChange(isPlaying, artistName, trackName, currentPos, duration);
 }
 
 async function getServerData(apiManager: ApiManager) {

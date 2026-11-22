@@ -20,6 +20,7 @@ import { _, getLanguage, LANGUAGE_OPTIONS } from '@utils/TranslationUtils'
 import TextInput from '@components/TextInput'
 import Title from '@components/Title'
 import MediaUtils from '@utils/MediaUtils'
+import AndroidUtils from '@utils/AndroidUtils'
 
 const UserConfigurationScreen = (): JSX.Element => {
   const dispatch = useDispatch()
@@ -99,7 +100,7 @@ const UserConfigurationScreen = (): JSX.Element => {
           onSwitch={handleEnableFullDownloads} initial={configuration.isPartialDownloadEnabled()}
         />
       </InputWithIcon>
-      { MediaUtils.isAndroidWebApp() &&
+      { AndroidUtils.isAndroidWebApp() &&
         <InputWithIcon icon="trash" >
           <Button title={_("user.configuration.clear.local.data")} onClick={clearLocalData} />
         </InputWithIcon>
